@@ -76,4 +76,4 @@ async def run_capture(duration=3600):  # 默认运行 1 小时
 
 if __name__ == "__main__":
     # 运行 6 小时，你可以改成任意秒数，比如 12*3600
-    asyncio.run(run_capture(duration=6 * 3600))
+    asyncio.run(run_capture(duration=24 * 3600))

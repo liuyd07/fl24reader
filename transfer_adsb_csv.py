@@ -1,0 +1,115 @@
+import os
+import json
+import csv
+from datetime import datetime
+from tqdm import tqdm  # pip install tqdm
+
+# 固定最多写入的历史点数量
+MAX_HISTORY_POINTS = 10
+# 拆分文件大小上限（单位：字节），这里设为 500MB
+MAX_FILE_SIZE = 500 * 1024 * 1024
+
+def build_headers():
+    """构造固定的 CSV 表头"""
+    headers = ["年", "月", "日", "时", "分", "秒",
+               "高度", "纬度", "经度", "航向", "航速",
+               "垂直速度", "批号"]
+    # 固定10个历史点
+    for i in range(1, MAX_HISTORY_POINTS + 1):
+        headers.extend([
+            f"历史点{i}_纬度",
+            f"历史点{i}_经度",
+            f"历史点{i}_t_offset_raw",
+            f"历史点{i}_t_offset_s_guess"
+        ])
+    return headers
+
+
+def extract_row(item):
+    """提取一条 JSON 记录为扁平化字典"""
+    ts = datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00"))
+
+    row = {
+        "年": ts.year,
+        "月": ts.month,
+        "日": ts.day,
+        "时": ts.hour,
+        "分": ts.minute,
+        "秒": ts.second,
+        "高度": item.get("alt", ""),
+        "纬度": item.get("lat", ""),
+        "经度": item.get("lon", ""),
+        "航向": item.get("track", ""),
+        "航速": item.get("gspeed", ""),
+        "垂直速度": item.get("vspeed", ""),
+        "批号": item.get("callsign", "")
+    }
+
+    history_points = item.get("history_points", [])[:MAX_HISTORY_POINTS]
+    for i in range(MAX_HISTORY_POINTS):
+        if i < len(history_points):
+            hp = history_points[i]
+            row[f"历史点{i+1}_纬度"] = hp.get("lat", "")
+            row[f"历史点{i+1}_经度"] = hp.get("lon", "")
+            row[f"历史点{i+1}_t_offset_raw"] = hp.get("t_offset_raw", "")
+            row[f"历史点{i+1}_t_offset_s_guess"] = hp.get("t_offset_s_guess", "")
+        else:
+            # 不足 10 个历史点时补空
+            row[f"历史点{i+1}_纬度"] = ""
+            row[f"历史点{i+1}_经度"] = ""
+            row[f"历史点{i+1}_t_offset_raw"] = ""
+            row[f"历史点{i+1}_t_offset_s_guess"] = ""
+
+    return row
+
+
+def process_json_file(filepath, headers, writers, file_sizes):
+    """处理单个 JSON 文件，并写入 CSV"""
+    with open(filepath, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    for item in data:
+        row = extract_row(item)
+
+        # 按日期拆分文件
+        day_key = f"{row['年']}-{row['月']:02d}-{row['日']:02d}"
+        if day_key not in writers:
+            writers[day_key] = []
+            file_sizes[day_key] = []
+
+        # 检查是否需要新建分卷
+        if not writers[day_key] or file_sizes[day_key][-1] > MAX_FILE_SIZE:
+            part = len(writers[day_key]) + 1
+            out_filename = f"flights_{day_key}_part{part}.csv"
+            f_out = open(out_filename, "w", newline="", encoding="utf-8-sig")
+            writer = csv.DictWriter(f_out, fieldnames=headers)
+            writer.writeheader()
+            writers[day_key].append((f_out, writer))
+            file_sizes[day_key].append(0)
+
+        f_out, writer = writers[day_key][-1]
+
+        writer.writerow(row)
+        file_sizes[day_key][-1] += sum(len(str(v)) for v in row.values())
+
+
+def main():
+    input_folder = "livefeed_json"
+    headers = build_headers()
+    writers = {}     # {day_key: [(file_handle, writer), ...]}
+    file_sizes = {}  # {day_key: [size1, size2, ...]}
+
+    json_files = [f for f in os.listdir(input_folder) if f.endswith(".json")]
+
+    for filename in tqdm(json_files, desc="Processing JSON files"):
+        filepath = os.path.join(input_folder, filename)
+        process_json_file(filepath, headers, writers, file_sizes)
+
+    # 关闭所有文件
+    for day_files in writers.values():
+        for f_out, _ in day_files:
+            f_out.close()
+
+
+if __name__ == "__main__":
+    main()
