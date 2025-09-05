@@ -1,6 +1,7 @@
 import os
 import json
 import csv
+import math
 from datetime import datetime
 from tqdm import tqdm  # pip install tqdm
 
@@ -12,7 +13,9 @@ MAX_FILE_SIZE = 500 * 1024 * 1024
 def build_headers():
     """构造固定的 CSV 表头"""
     headers = ["年", "月", "日", "时", "分", "秒",
-               "高度", "纬度", "经度", "航向", "航速",
+               "时分秒文本",
+               "高度", "高度_m",
+               "纬度", "经度", "航向", "航速", "VN", "VE",
                "垂直速度", "批号"]
     # 固定10个历史点
     for i in range(1, MAX_HISTORY_POINTS + 1):
@@ -29,6 +32,19 @@ def extract_row(item):
     """提取一条 JSON 记录为扁平化字典"""
     ts = datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00"))
 
+    alt_ft = item.get("alt", "")
+    alt_m = ""
+    if isinstance(alt_ft, (int, float)):
+        alt_m = round(alt_ft * 0.3048, 2)  # 英尺转米，保留2位小数
+
+    track = item.get("track", "")
+    gspeed = item.get("gspeed", "")
+    vn, ve = "", ""
+    if isinstance(track, (int, float)) and isinstance(gspeed, (int, float)):
+        rad = math.radians(track)
+        vn = round(gspeed * math.cos(rad), 2)
+        ve = round(gspeed * math.sin(rad), 2)
+
     row = {
         "年": ts.year,
         "月": ts.month,
@@ -36,11 +52,15 @@ def extract_row(item):
         "时": ts.hour,
         "分": ts.minute,
         "秒": ts.second,
-        "高度": item.get("alt", ""),
+        "时分秒文本": f"{ts.hour:02d}:{ts.minute:02d}:{ts.second:02d}",
+        "高度": alt_ft,
+        "高度_m": alt_m,
         "纬度": item.get("lat", ""),
         "经度": item.get("lon", ""),
-        "航向": item.get("track", ""),
-        "航速": item.get("gspeed", ""),
+        "航向": track,
+        "航速": gspeed,
+        "VN": vn,
+        "VE": ve,
         "垂直速度": item.get("vspeed", ""),
         "批号": item.get("callsign", "")
     }
@@ -54,7 +74,6 @@ def extract_row(item):
             row[f"历史点{i+1}_t_offset_raw"] = hp.get("t_offset_raw", "")
             row[f"历史点{i+1}_t_offset_s_guess"] = hp.get("t_offset_s_guess", "")
         else:
-            # 不足 10 个历史点时补空
             row[f"历史点{i+1}_纬度"] = ""
             row[f"历史点{i+1}_经度"] = ""
             row[f"历史点{i+1}_t_offset_raw"] = ""
