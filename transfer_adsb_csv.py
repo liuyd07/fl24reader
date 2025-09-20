@@ -1,6 +1,7 @@
 import os
 import json
 import csv
+import re
 import math
 from datetime import datetime
 from tqdm import tqdm  # pip install tqdm
@@ -112,23 +113,73 @@ def process_json_file(filepath, headers, writers, file_sizes):
         file_sizes[day_key][-1] += sum(len(str(v)) for v in row.values())
 
 
+def get_exported_days(output_folder="."):
+    """扫描目录，获取已存在的日期集合"""
+    exported_days = set()
+    for f in os.listdir(output_folder):
+        if f.startswith("flights_") and f.endswith(".csv"):
+            # 文件名格式：flights_YYYY-MM-DD_partX.csv
+            parts = f.split("_")
+            if len(parts) >= 3:
+                day_key = parts[1]  # YYYY-MM-DD
+                exported_days.add(day_key)
+    return exported_days
+
+
+# 用正则快速匹配 timestamp
+ts_pattern = re.compile(r'"timestamp"\s*:\s*"([^"]+)"')
+def fast_get_day_key(filepath):
+    """快速获取 JSON 文件的日期，不完整解析 JSON"""
+    with open(filepath, "r", encoding="utf-8") as f:
+        head = f.read(500)  # 只读前 500 字节
+    match = ts_pattern.search(head)
+    if match:
+        ts_str = match.group(1).replace("Z", "+00:00")
+        ts = datetime.fromisoformat(ts_str)
+        return f"{ts.year}-{ts.month:02d}-{ts.day:02d}"
+    return None
+
+def get_day_key_from_filename(filepath):
+    """
+    从完整路径提取文件名 flights_YYYYMMDD_HHMMSS.json 并解析日期
+    返回格式 YYYY-MM-DD
+    """
+    filename = os.path.basename(filepath)  # 去掉路径
+    parts = filename.split("_")
+    if len(parts) < 2:
+        return None
+    datestr = parts[1]  # 例如 "20250824"
+    if len(datestr) == 8:
+        return f"{datestr[:4]}-{datestr[4:6]}-{datestr[6:]}"
+    return None
+
 def main():
     input_folder = "livefeed_json"
+    output_folder = "."
     headers = build_headers()
-    writers = {}     # {day_key: [(file_handle, writer), ...]}
-    file_sizes = {}  # {day_key: [size1, size2, ...]}
+    writers = {}
+    file_sizes = {}
 
-    json_files = [f for f in os.listdir(input_folder) if f.endswith(".json")]
+    exported_days = get_exported_days(output_folder)
+    print("已导出的日期:", exported_days)
 
-    for filename in tqdm(json_files, desc="Processing JSON files"):
-        filepath = os.path.join(input_folder, filename)
+    # 直接从文件名筛选需要处理的文件
+    all_files = [os.path.join(input_folder, f) for f in os.listdir(input_folder) if f.endswith(".json")]
+    json_files = []
+    for filepath in all_files:
+        day_key = get_day_key_from_filename(filepath)
+        if day_key and day_key not in exported_days:
+            json_files.append(filepath)
+
+    print(f"待处理 JSON 文件数: {len(json_files)}")
+
+    for filepath in tqdm(json_files, desc="Processing JSON files"):
         process_json_file(filepath, headers, writers, file_sizes)
 
     # 关闭所有文件
     for day_files in writers.values():
         for f_out, _ in day_files:
             f_out.close()
-
 
 if __name__ == "__main__":
     main()
