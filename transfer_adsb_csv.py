@@ -11,6 +11,7 @@ MAX_HISTORY_POINTS = 10
 # 拆分文件大小上限（单位：字节），这里设为 500MB
 MAX_FILE_SIZE = 500 * 1024 * 1024
 
+
 def build_headers():
     """构造固定的 CSV 表头"""
     headers = ["年", "月", "日", "时", "分", "秒",
@@ -70,15 +71,15 @@ def extract_row(item):
     for i in range(MAX_HISTORY_POINTS):
         if i < len(history_points):
             hp = history_points[i]
-            row[f"历史点{i+1}_纬度"] = hp.get("lat", "")
-            row[f"历史点{i+1}_经度"] = hp.get("lon", "")
-            row[f"历史点{i+1}_t_offset_raw"] = hp.get("t_offset_raw", "")
-            row[f"历史点{i+1}_t_offset_s_guess"] = hp.get("t_offset_s_guess", "")
+            row[f"历史点{i + 1}_纬度"] = hp.get("lat", "")
+            row[f"历史点{i + 1}_经度"] = hp.get("lon", "")
+            row[f"历史点{i + 1}_t_offset_raw"] = hp.get("t_offset_raw", "")
+            row[f"历史点{i + 1}_t_offset_s_guess"] = hp.get("t_offset_s_guess", "")
         else:
-            row[f"历史点{i+1}_纬度"] = ""
-            row[f"历史点{i+1}_经度"] = ""
-            row[f"历史点{i+1}_t_offset_raw"] = ""
-            row[f"历史点{i+1}_t_offset_s_guess"] = ""
+            row[f"历史点{i + 1}_纬度"] = ""
+            row[f"历史点{i + 1}_经度"] = ""
+            row[f"历史点{i + 1}_t_offset_raw"] = ""
+            row[f"历史点{i + 1}_t_offset_s_guess"] = ""
 
     return row
 
@@ -128,6 +129,8 @@ def get_exported_days(output_folder="."):
 
 # 用正则快速匹配 timestamp
 ts_pattern = re.compile(r'"timestamp"\s*:\s*"([^"]+)"')
+
+
 def fast_get_day_key(filepath):
     """快速获取 JSON 文件的日期，不完整解析 JSON"""
     with open(filepath, "r", encoding="utf-8") as f:
@@ -138,6 +141,7 @@ def fast_get_day_key(filepath):
         ts = datetime.fromisoformat(ts_str)
         return f"{ts.year}-{ts.month:02d}-{ts.day:02d}"
     return None
+
 
 def get_day_key_from_filename(filepath):
     """
@@ -152,6 +156,7 @@ def get_day_key_from_filename(filepath):
     if len(datestr) == 8:
         return f"{datestr[:4]}-{datestr[4:6]}-{datestr[6:]}"
     return None
+
 
 def main():
     input_folder = "livefeed_json"
@@ -180,6 +185,7 @@ def main():
     for day_files in writers.values():
         for f_out, _ in day_files:
             f_out.close()
+
 
 if __name__ == "__main__":
     main()
