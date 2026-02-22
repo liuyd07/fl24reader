@@ -88,6 +88,9 @@ def process_json_file(filepath, headers, writers, file_sizes):
     """处理单个 JSON 文件，并写入 CSV"""
     with open(filepath, "r", encoding="utf-8") as f:
         data = json.load(f)
+    
+    if len(data) < 10:
+        data = data["flights"]
 
     for item in data:
         row = extract_row(item)
@@ -142,24 +145,42 @@ def fast_get_day_key(filepath):
         return f"{ts.year}-{ts.month:02d}-{ts.day:02d}"
     return None
 
-
 def get_day_key_from_filename(filepath):
     """
-    从完整路径提取文件名 flights_YYYYMMDD_HHMMSS.json 并解析日期
+    从完整路径提取文件名并解析日期。
+    支持格式: flights_YYYYMMDD_HHMMSS.json 或 playback_flights_YYYYMMDD_HHMMSS.json
     返回格式 YYYY-MM-DD
     """
     filename = os.path.basename(filepath)  # 去掉路径
     parts = filename.split("_")
-    if len(parts) < 2:
+    
+    datestr = None
+    
+    # 1. 检查是否为新格式: playback_flights_YYYYMMDD_HHMMSS.json (包含 'playback_flights')
+    if filename.startswith("playback_flights_") and len(parts) >= 3:
+        # 日期部分是 parts[2]
+        datestr = parts[2]  # 例如: "20251201"
+    
+    # 2. 检查是否为旧格式: flights_YYYYMMDD_HHMMSS.json (或任何以 flights_ 开头的)
+    elif filename.startswith("flights_") and len(parts) >= 2:
+        # 日期部分是 parts[1]
+        datestr = parts[1]  # 例如: "20250824"
+    
+    else:
+        # 不支持的格式
         return None
-    datestr = parts[1]  # 例如 "20250824"
-    if len(datestr) == 8:
-        return f"{datestr[:4]}-{datestr[4:6]}-{datestr[6:]}"
+    
+    # 3. 解析日期字符串
+    if datestr and len(datestr) >= 8:
+        # 提取 YYYYMMDD
+        datestr = datestr[:8]
+        if datestr.isdigit():
+            return f"{datestr[:4]}-{datestr[4:6]}-{datestr[6:]}"
+        
     return None
 
-
 def main():
-    input_folder = "livefeed_json"
+    input_folder = "playback_json"
     output_folder = "."
     headers = build_headers()
     writers = {}
@@ -170,6 +191,7 @@ def main():
 
     # 直接从文件名筛选需要处理的文件
     all_files = [os.path.join(input_folder, f) for f in os.listdir(input_folder) if f.endswith(".json")]
+    print(len(all_files))
     json_files = []
     for filepath in all_files:
         day_key = get_day_key_from_filename(filepath)

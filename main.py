@@ -83,7 +83,8 @@ async def run_capture(duration=3600, context_lifetime=3600):
 
                 # 访问页面
                 await page.goto(
-                    "https://www.flightradar24.com/32.82,119.09/7",
+                    # "https://www.flightradar24.com/32.82,119.09/7",
+                    "https://www.flightradar24.com/35.21,113.85/6",
                     wait_until="domcontentloaded",
                     timeout=0
                 )
@@ -113,4 +114,4 @@ async def run_capture(duration=3600, context_lifetime=3600):
 
 if __name__ == "__main__":
     # 运行 24 小时，每小时重启 context
-    asyncio.run(run_capture(duration=5* 24 * 3600, context_lifetime=3600))
+    asyncio.run(run_capture(duration=5* 24 * 3600, context_lifetime=7200))

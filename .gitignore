@@ -1,0 +1,16 @@
+*.csv
+*.json
+*.log
+*.pkl
+*.pyc
+*.pyo
+*.pyd
+*.pyi
+*.pyd
+*.bin
+livefeed_dump
+livefeed_json
+*.zip
+*.xlsx
+.idea
+*.pdf
